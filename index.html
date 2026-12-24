@@ -349,7 +349,30 @@
             const src = p.image || p.imageUrl || "";
             return typeof src === 'string' ? src.trim() : "";
         };
+      // =========================================================================
+        // [그림책 모드 1단계] Stage 0·1 전용 데이터 구조 & 초경량 WebP 안전장치
+        // =========================================================================
+        const isPictureBookStage = (stageId) => [0, 1].includes(Number(stageId));
 
+        // 그림책 삽화 전용 초경량 압축 (680px, WebP 0.62 -> 1장당 약 25~40KB)
+        const compressPictureBookImage = (source) =>
+            compressImageToWebP(source, 680, 0.62);
+
+        // Firestore 1MB 문서 제한 대비: 현재 지문 객체의 대략적 용량(KB) 계산
+        const estimateDocSizeKB = (obj) => {
+            try {
+                return Math.round(new Blob([JSON.stringify(obj || {})]).size / 1024);
+            } catch {
+                return 0;
+            }
+        };
+
+        // 그림책 페이지 배열(pages)의 문장을 합쳐 기존 text 필드와 자동 동기화
+        const syncTextFromPicturePages = (pages = []) =>
+            (Array.isArray(pages) ? pages : [])
+                .map(p => String(p?.text || '').trim())
+                .filter(Boolean)
+                .join('\n\n');
         const ensureKoreanFirst = (kor, eng) => {
             const k = kor || "";
             const e = eng || "";
