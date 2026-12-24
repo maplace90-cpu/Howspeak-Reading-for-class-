@@ -481,13 +481,19 @@
         ];
 
         const fetchGeminiWithBackoff = async (url, payload, retries = 3) => {
+            const isSandbox = typeof __firebase_config !== 'undefined' && __firebase_config;
+            const modelMatch = String(url).match(/models\/([^:]+):generateContent/);
+            const useProxy = !isSandbox && !apiKey && modelMatch;
+            const targetUrl = useProxy ? '/api/gemini' : url;
+            const requestBody = useProxy ? { model: modelMatch[1], payload } : payload;
+
             let lastErr = null;
             for (let attempt = 0; attempt < retries; attempt++) {
                 try {
-                    const res = await fetch(url, {
+                    const res = await fetch(targetUrl, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload)
+                        body: JSON.stringify(requestBody)
                     });
                     if (res.status === 429 || res.status >= 500) {
                         if (attempt < retries - 1) {
@@ -495,7 +501,11 @@
                             continue;
                         }
                     }
-                    if (!res.ok) throw new Error(`AI 서버 응답 오류 (${res.status})`);
+                    if (!res.ok) {
+                        const errJson = await res.json().catch(() => ({}));
+                        const detail = errJson?.error?.message || errJson?.error || '';
+                        throw new Error(`AI 서버 응답 오류 (${res.status})${detail ? `: ${detail}` : ''}`);
+                    }
                     return await res.json();
                 } catch (err) {
                     lastErr = err;
