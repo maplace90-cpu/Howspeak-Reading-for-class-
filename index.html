@@ -572,7 +572,7 @@
         };
 
         const isSummaryPrepPart = (partId, stageId) =>
-            (partId === 'novel' || partId === 'nonfiction') && Number(stageId) >= 1;
+            (partId === 'novel' || partId === 'nonfiction' || partId === 'script') && Number(stageId) >= 1;
 
                // 소설 파트 요약 준비형 답안에서 보기 기호(a., b. 등)를 떼고 한 문장으로 정리하는 헬퍼
         const cleanSummarySentence = (raw) => {
@@ -605,7 +605,7 @@
             const stageName = stage.name || "리딩";
 
             // 소설(Novel) 파트 전용: 지문 길이에 따른 유동 4~5문항 요약 준비형 (+ Stage 2, 3은 마지막 따라쓰기 유지)
-            if (partId === 'novel') {
+            if (partId === 'novel' || partId === 'script') {
                 const copyRule = includeSixthCopy
                     ? `\n- 마지막 추가 문항(type: "copying"): 위 4~5문항 뒤에, 초급 학생이 따라 쓰기 좋은 본문 핵심 영어 문장 1개를 그대로 추출해 추가해줘 (question: 본문 영어 문장, options: [], answer: 자연스러운 한글 해석).`
                     : '';
@@ -1709,8 +1709,9 @@ ${passageText}`;
         const QuizEditor = ({ quizzes = [], passageText = "", bookStage = 3, bookPart = 'other', onUpdate, isCopying, showAlert }) => {
             const [localQ, setLocalQ] = useState(quizzes);
             const [isGeneratingQuiz, setIsGeneratingQuiz] = useState(false);
-            const isNovelPart = bookPart === 'novel';
-            const isNovelObjective = isNovelPart && Number(bookStage) <= 2;
+            const isSummaryPart = bookPart === 'novel' || bookPart === 'script';
+            const isNovelPart = isSummaryPart;
+            const isNovelObjective = isSummaryPart && Number(bookStage) <= 2;
             const includeSixthCopy = hasSixthCopyingQuestion(bookStage);
             const targetQuizCountLabel = isNovelPart
                 ? (includeSixthCopy ? '4~5문제 + 따라쓰기 1' : '유동 4~5문제')
@@ -1795,7 +1796,7 @@ ${passageText}`;
                         onUpdateRef.current(parsed);
                         if (showAlert) {
                             showAlert(isNovelPart
-                                ? `소설 요약 준비형 문제 ${parsed.length}문항이 자동 생성되었습니다! 답을 모으면 하나의 요약본이 완성됩니다.`
+                                ? `요약 준비형 문제 ${parsed.length}문항이 자동 생성되었습니다! 답을 모으면 하나의 요약본이 완성됩니다.`
                                 : `맞춤형 문제 ${parsed.length}개가 성공적으로 세팅되었습니다!`);
                         }
                     }
@@ -1813,7 +1814,7 @@ ${passageText}`;
                             <span className={`font-bold text-lg flex items-center gap-2 ${isNovelPart ? 'text-amber-950' : 'text-red-900'}`}>
                                 <Icon name="HelpCircle" size={22} className={isNovelPart ? 'text-amber-600' : 'text-hc-red'}/>
                                 {isNovelPart
-                                    ? `소설 요약 준비형 문제 (${localQ.length}문항 • ${isNovelObjective ? '객관식' : '주관식'})`
+                                    ? `요약 준비형 문제 (${localQ.length}문항 • ${isNovelObjective ? '객관식' : '주관식'})`
                                     : `맞춤형 독해 문제 구성 (${localQ.length}문항)`}
                             </span>
                             <p className={`text-xs font-bold mt-1 ${isNovelPart ? 'text-amber-800' : 'text-red-700'}`}>
@@ -1837,7 +1838,7 @@ ${passageText}`;
                         >
                             {isGeneratingQuiz
                                 ? <><div className="loader w-4 h-4 border-t-white"></div> 문제 생성 중...</>
-                                : <><Icon name="Sparkles" size={18}/> {isNovelPart ? `AI 소설 요약형 생성 (${targetQuizCountLabel})` : `AI 맞춤 ${targetQuizCountLabel} 자동 재설정`}</>}
+                                : <><Icon name="Sparkles" size={18}/> {isNovelPart ? `AI 요약형 생성 (${targetQuizCountLabel})` : `AI 맞춤 ${targetQuizCountLabel} 자동 재설정`}</>}
                         </button>
                     </div>
 
@@ -1857,7 +1858,7 @@ ${passageText}`;
                         <div className="text-center py-12 bg-gray-50 rounded-3xl border-[3px] border-dashed border-gray-300">
                             <p className="font-bold text-gray-500 text-lg mb-3">등록된 문제가 없습니다.</p>
                             <button onClick={handleGenerateCustomQuizzes} disabled={isGeneratingQuiz} className="chunky-btn bg-hc-orange text-white px-6 py-3 font-bold text-base inline-flex items-center gap-2">
-                                <Icon name="Zap" size={20}/> 지금 AI로 {isNovelPart ? '소설 요약형 문제' : `맞춤 ${targetQuizCountLabel}`} 자동 세팅하기
+                                <Icon name="Zap" size={20}/> 지금 AI로 {isNovelPart ? '요약형 문제' : `맞춤 ${targetQuizCountLabel}`} 자동 세팅하기
                             </button>
                         </div>
                     )}
@@ -2374,7 +2375,7 @@ ${passageText}`;
                                         )}
                                     </div>
                                 );
-                            })}    {book.part === 'novel' && quizzes.some(q => q && q.type !== 'copying') && (() => {
+                            })}    {(book.part === 'novel' || book.part === 'script') && quizzes.some(q => q && q.type !== 'copying') && (() => {
                         const summaryQs = quizzes.map((q, idx) => ({ q, idx })).filter(({ q }) => q && q.type !== 'copying');
                         const studentSummary = buildNovelSummaryText(quizzes, userAnswers);
                         const modelSummary = buildNovelSummaryText(quizzes);
