@@ -1381,7 +1381,7 @@ ${passageText}`;
                 }
                 setIsExtracting(true);
                 try {
-                    const rawRes = await callGeminiText(generateAIPrompt(passage.text, book.stage, book.part);
+                    const rawRes = await callGeminiText(generateAIPrompt(passage.text, book.stage, book.part), true);
                     const data = parseAIResponse(rawRes);
                     await savePassageData({
                         vocab: data.vocab || [],
@@ -2374,7 +2374,60 @@ ${passageText}`;
                                         )}
                                     </div>
                                 );
-                            })}
+                            })}    {book.part === 'novel' && quizzes.some(q => q && q.type !== 'copying') && (() => {
+                        const summaryQs = quizzes.map((q, idx) => ({ q, idx })).filter(({ q }) => q && q.type !== 'copying');
+                        const studentSummary = buildNovelSummaryText(quizzes, userAnswers);
+                        const modelSummary = buildNovelSummaryText(quizzes);
+                        const answeredCount = summaryQs.filter(({ idx }) => (userAnswers[idx] || "").trim()).length;
+
+                        return (
+                            <div className="mt-8 bg-gradient-to-br from-indigo-50 to-amber-50 border-[4px] border-hc-dark rounded-3xl p-6 md:p-7 shadow-chunky-sm">
+                                <div className="flex flex-wrap justify-between items-center gap-3 mb-4 pb-3 border-b-2 border-indigo-200/70">
+                                    <div>
+                                        <span className="inline-block text-xs font-extrabold bg-indigo-600 text-white px-3 py-1 rounded-full mb-1">
+                                            Story Summary Builder ({answeredCount} / {summaryQs.length} 문장 완성)
+                                        </span>
+                                        <h4 className="font-bold font-hand text-2xl md:text-3xl text-hc-dark">
+                                            ✨ 내 답안으로 완성되는 이야기 요약본
+                                        </h4>
+                                    </div>
+                                    {(studentSummary || (showAllAnswers && modelSummary)) && (
+                                        <button
+                                            onClick={() => speakInstantTTS(showAllAnswers && modelSummary ? modelSummary : studentSummary, speed)}
+                                            className="chunky-btn bg-hc-yellow text-hc-dark px-4 py-2 text-sm font-bold flex items-center gap-2"
+                                        >
+                                            <Icon name="Volume2" size={18}/>
+                                            완성 요약본 듣기
+                                        </button>
+                                    )}
+                                </div>
+
+                                <div className="bg-white border-[3px] border-indigo-200 rounded-2xl p-5 font-body font-bold text-xl md:text-2xl leading-relaxed text-hc-dark min-h-[84px]">
+                                    {summaryQs.map(({ idx }, order) => {
+                                        const cleaned = cleanSummarySentence(userAnswers[idx]);
+                                        return cleaned ? (
+                                            <span key={idx} className="mr-2 text-indigo-950">{cleaned}</span>
+                                        ) : (
+                                            <span key={idx} className="inline-block mr-2 mb-1 px-3 py-0.5 rounded-lg bg-gray-100 border-2 border-dashed border-gray-300 text-gray-400 text-base">
+                                                Q{order + 1} 답안 대기중
+                                            </span>
+                                        );
+                                    })}
+                                </div>
+
+                                {showAllAnswers && modelSummary && (
+                                    <div className="mt-4 bg-green-50 border-[3px] border-hc-green rounded-2xl p-5">
+                                        <div className="text-xs font-extrabold text-green-800 mb-1.5 flex items-center gap-1.5">
+                                            <Icon name="CheckCircle2" size={16}/> 모범 완성 요약본 (Model Summary)
+                                        </div>
+                                        <p className="font-body font-extrabold text-lg md:text-xl text-green-950 leading-relaxed">
+                                            {modelSummary}
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })()}
                             {isSummaryPrepPart(book.part, book.stage) && showAllAnswers && buildNovelSummaryFromQuizzes(quizzes) && (
                                 <div className="bg-amber-50 border-[3px] border-amber-400 rounded-2xl p-5 space-y-2">
                                     <div className="flex justify-between items-center gap-2">
