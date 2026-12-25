@@ -574,81 +574,81 @@
         const isSummaryPrepPart = (partId, stageId) =>
             (partId === 'novel' || partId === 'nonfiction') && Number(stageId) >= 1;
 
-        const buildQuizStructurePrompt = (stageId, partId = 'novel') => {
-            const sId = Number(stageId);
-            const stage = STAGES[sId] || STAGES[3];
+               // 소설 파트 요약 준비형 답안에서 보기 기호(a., b. 등)를 떼고 한 문장으로 정리하는 헬퍼
+        const cleanSummarySentence = (raw) => {
+            if (!raw) return "";
+            let text = String(raw).trim();
+            text = text.replace(/^(?:[a-e]|\d+|\([a-e1-5]\))\s*[.):]\s*/i, '').trim();
+            if (!text) return "";
+            if (!/[.!?]["'”’]?$/.test(text)) text += ".";
+            return text;
+        };
+
+        const buildNovelSummaryText = (quizzes = [], answersMap = null) => {
+            const summaryItems = (quizzes || [])
+                .map((q, idx) => ({ q, idx }))
+                .filter(({ q }) => q && q.type !== 'copying');
+            if (summaryItems.length === 0) return "";
+            return summaryItems
+                .map(({ q, idx }) => {
+                    const raw = answersMap ? answersMap[idx] : q.answer;
+                    return cleanSummarySentence(raw);
+                })
+                .filter(Boolean)
+                .join(' ');
+        };
+
+        const buildQuizStructurePrompt = (stageId, partId = 'other') => {
+            const id = Number(stageId);
+            const includeSixthCopy = hasSixthCopyingQuestion(id);
+            const stage = STAGES[id] || STAGES[3];
             const stageName = stage.name || "리딩";
-            const isNonfiction = partId === 'nonfiction';
-            const partLabel = isNonfiction ? '논픽션(Nonfiction)' : '소설(Novel)';
 
-            // A. 소설·논픽션 파트 — 디코더블(Stage 1) · 초급 리더(Stage 2)용 [객관식 유동 4~5문항]
-            if (isSummaryPrepPart(partId, sId) && (sId === 1 || sId === 2)) {
-                const flowGuide = isNonfiction
-                    ? `- 지문이 짧거나(약 10문장 이하) 정보가 단순하면 4문항: 1) 무엇/주제 -> 2) 첫 번째 사실 -> 3) 중요한 특징/이유 -> 4) 마무리
-- 특징·이유·예시가 분명히 나뉘어 있으면 5문항: 1) 무엇/주제 -> 2) 어디/모습 -> 3) 하는 일/특징 -> 4) 이유/놀라운 점 -> 5) 마무리`
-                    : `- 지문이 짧거나(약 10문장 이하) 사건이 단순하면 4문항: 1) 누구/어디 -> 2) 처음 일 -> 3) 중간 일 -> 4) 결말
-- 사건과 주인공의 해결 행동이 분명히 나뉘어 있으면 5문항: 1) 누구/어디 -> 2) 하고 싶었던 일/시작 -> 3) 생긴 문제(중간 일) -> 4) 주인공의 행동 -> 5) 결말/기분`;
-                const sampleExpr = isNonfiction
-                    ? 'What is ~? / Where do ~ live? / What do ~ do? / Why do ~? / What is special about ~?'
-                    : 'Who is ~? / Where is ~? / What did ~ want? / What went wrong? / What did ~ do? / How did it end? / How did ~ feel?';
+            // 소설(Novel) 파트 전용: 지문 길이에 따른 유동 4~5문항 요약 준비형 (+ Stage 2, 3은 마지막 따라쓰기 유지)
+            if (partId === 'novel') {
+                const copyRule = includeSixthCopy
+                    ? `\n- 마지막 추가 문항(type: "copying"): 위 4~5문항 뒤에, 초급 학생이 따라 쓰기 좋은 본문 핵심 영어 문장 1개를 그대로 추출해 추가해줘 (question: 본문 영어 문장, options: [], answer: 자연스러운 한글 해석).`
+                    : '';
 
-                return `학습 단계: ${stageName} (Stage ${sId}) / 파트: ${partLabel}
-목표: 학생이 지문을 읽고 전체 내용을 쉽게 요약하도록 돕는 준비 문제 4~5문항(유동)을 모두 객관식(type: "objective", 4지선다 a.~d.)으로 출제해줘.
+                // 디코더블(Stage 1), 초급 리더(Stage 2) -> 객관식 4지선다
+                if (id <= 2) {
+                    return `학습 단계: ${stageName} (Stage ${id}, ${stage.grade}, ${stage.ar}) / 파트: 소설(Novel)
+목표: 학생이 이야기를 읽고 전체 내용을 쉽게 요약할 수 있도록 돕는 **요약 준비형 객관식 4~5문항(유동)**을 출제해줘.
 
-[문항 수 결정 — 유동]
-${flowGuide}
+[문항 수 유동 기준]
+- 지문이 짧거나 사건이 단순하면 4문항: ① 누구/어디 → ② 처음 일 → ③ 중간 일(문제) → ④ 끝
+- 사건과 주인공의 해결 행동이 분명히 나뉘어 있으면 5문항: ① 누구/어디 → ② 하고 싶었던 일/시작 → ③ 생긴 문제 → ④ 주인공의 행동 → ⑤ 끝/기분
 
-[질문 쉬움 유지 필수 규칙 — 최우선]
-1. 모든 질문은 지문 수준(${stage.grade}, ${stage.ar})보다 반 단계 더 쉬운 영어(i-1 원칙), 최대 5~7단어 이내의 아주 짧은 문장으로 써줘.
-2. 한 번에 한 가지만 묻고, 어려운 추상 독해 용어(main character, setting, conflict, problematic, resolution, event, moral, theme, protagonist, describe, conclude, motivated, main idea, author's purpose 등)는 절대 쓰지 마.
-3. 반드시 ${sampleExpr} 같은 쉬운 일상 표현과 지문에 실제로 나온 쉬운 단어(Echo Keyword)만 사용해줘.
-4. 각 문제의 보기(a.~d.)는 짧고 명확한 '완전한 영어 문장' 1개로 작성해줘.
-5. 질문 끝에 괄호로 아주 짧은 한글 뜻을 꼭 붙여줘. 예: "Where does Sam go? (샘은 어디에 가나요?)"
+[아이 눈높이 질문 난이도 필수 규칙]
+1. 모든 요약 문항은 type: "objective", 보기 4개(a., b., c., d.)로 작성해줘.
+2. 질문은 지문보다 반 단계 더 쉬운 영어(최대 5~7단어)로 쓰고, 끝에 짧은 한글 힌트를 괄호로 붙여줘. 예: "Where does Mina go? (미나는 어디에 가나요?)"
+3. 추상 독해 용어(main character, setting, conflict, resolution, event, theme, moral, describe)는 절대 쓰지 말고, 지문에 나온 쉬운 단어를 그대로 사용해줘.
+4. 각 보기(a.~d.)는 짧고 완전한 영어 문장 1개로 쓰고, 1번~마지막 요약 문항의 정답 문장만 순서대로 이어 붙이면 자연스러운 하나의 전체 요약본(Summary)이 되도록 연결해줘.
+5. answer에는 반드시 "정답기호. 정답 영어 문장 전체"만 깔끔하게 적어줘 (예: "a. Mina lives near a forest.").${copyRule}`;
+                }
 
-[요약본 연결 필수 규칙]
-6. 1번부터 마지막 번호까지의 '정답 문장'들만 순서대로 이어 붙이면, 자연스러운 하나의 짧은 전체 요약본(Summary)이 되어야 해.
-7. answer에는 "정답 기호. 정답 문장 전체" 형태로 적어줘. (예: "a. Mina lives near a quiet forest.")`;
+                // 초기 리딩(Stage 3) ~ 중3 내신(Stage 7) -> 주관식 서술형
+                const lengthGuide = id <= 4
+                    ? '최대 7~10단어 이내의 쉬운 영어로 쓰고, 질문 끝에 짧은 한글 힌트와 문장 시작 틀을 붙여줘. 예: "What went wrong? (무슨 일이 생겼나요? / Start with: However, ...)"'
+                    : '어려운 문어체 없이 직관적인 1문장 영어로 써줘.';
+
+                return `학습 단계: ${stageName} (Stage ${id}, ${stage.grade}, ${stage.ar}) / 파트: 소설(Novel)
+목표: 학생이 이야기를 읽고 전체 내용을 스스로 요약할 수 있도록 돕는 **요약 준비형 주관식 4~5문항(유동)**을 출제해줘.
+
+[문항 수 유동 기준]
+- 지문이 짧거나 전개가 단순하면 4문항: ① 누구/어디 → ② 시작 → ③ 중간 사건/문제 → ④ 결말
+- 전개가 분명하고 행동·결과가 나뉘면 5문항: ① 누구/어디 → ② 목표/시작 → ③ 갈등/문제 → ④ 해결 행동 → ⑤ 결말/변화
+
+[아이 눈높이 질문 난이도 필수 규칙]
+1. 모든 요약 문항은 type: "subjective", options: [] (빈 배열)로 작성해줘.
+2. 질문은 지문보다 반 단계 쉽게 작성하고, 한 질문에는 하나의 핵심만 물어봐줘. ${lengthGuide}
+3. 금지 단어(main character, setting, conflict, resolution, protagonist, theme, moral, motivate, analyze)는 절대 쓰지 말고, 지문에 나온 핵심 단어를 질문에 그대로 사용해줘.
+4. 1번~마지막 요약 문항의 모범 답안(answer)을 순서대로 이어 붙이면, 자연스러운 연결어(One day, However, So, In the end 등)를 갖춘 완성된 하나의 영어 요약문(Summary)이 되도록 작성해줘.
+5. answer에는 한글 해설 없이 완성된 영어 모범 문장 1개만 깔끔하게 적어줘.${copyRule}`;
             }
 
-            // B. 소설·논픽션 파트 — 초기 리딩(Stage 3) ~ 중3 내신(Stage 7)용 [주관식 유동 4~5문항]
-            if (isSummaryPrepPart(partId, sId) && sId >= 3) {
-                const flowGuide = isNonfiction
-                    ? `- 지문이 짧거나 전개가 단순하면 4문항: 1) 주제/대상 -> 2) 핵심 사실 1 -> 3) 이유/예시 -> 4) 정리
-- 정보가 풍부하고 특징·원인·결론이 나뉘면 5문항: 1) 주제/대상 -> 2) 주요 특징 -> 3) 원인/과정 -> 4) 구체적 예시/영향 -> 5) 결론/정리`
-                    : `- 지문이 짧거나 전개가 단순하면 4문항: 1) 누구/어디 -> 2) 시작 -> 3) 중간 사건/문제 -> 4) 결말
-- 전개가 분명하고 행동·결과가 나뉘면 5문항: 1) 누구/어디 -> 2) 목표/시작 -> 3) 갈등/문제 -> 4) 해결 행동 -> 5) 결말/변화`;
-                const lengthRule = sId <= 4
-                    ? '최대 7~10단어 이내의 아주 쉬운 영어 문장으로 써줘.'
-                    : '불필요하게 어려운 문어체 없이 일상 동사 위주의 간결하고 직관적인 1문장으로 써줘.';
-                const helperRule = sId === 3
-                    ? '초기 리딩 학생을 위해 질문 끝에 짧은 한글 힌트와 문장 시작 틀(예: (무엇에 대한 글인가요?) Start with "This passage is about ..." 또는 "One day, ...")을 꼭 붙여줘.'
-                    : sId === 4
-                    ? '중급 학생을 위해 질문 끝에 문장 시작 힌트(예: Start with "First, ..." 또는 "One day, ...")를 꼭 붙여줘.'
-                    : '학생이 자연스럽게 한 문장으로 답할 수 있도록 간단한 연결 흐름을 안내해줘.';
-                const connectors = isNonfiction
-                    ? 'First, Also, For example, Because of this, In short 등'
-                    : 'One day, However, So, In the end 등';
-
-                return `학습 단계: ${stageName} (Stage ${sId}) / 파트: ${partLabel}
-목표: 학생이 지문을 읽고 전체 내용을 스스로 요약할 수 있도록 돕는 주관식 서술형 문제 4~5문항(유동)(type: "subjective", options: [])을 출제해줘.
-
-[문항 수 결정 — 유동]
-${flowGuide}
-
-[질문 쉬움 유지 필수 규칙 — 최우선]
-1. 질문은 지문 수준(${stage.grade}, ${stage.ar})보다 반 단계 쉽게(i-1 원칙) 작성하고, 한 질문에는 하나의 핵심만 명확하게 물어봐줘.
-2. 질문 길이 제한: ${lengthRule}
-3. 금지 단어: main character, setting, conflict, problematic, resolution, protagonist, theme, moral, event, describe, conclude, motivate, depict, analyze, main idea, author's purpose 등 딱딱한 독해 용어 절대 금지.
-4. 지문 속에 나온 핵심 단어(Echo Keyword)를 질문에 그대로 사용해 아이들이 본문에서 답을 쉽게 찾게 도와줘.
-5. ${helperRule}
-
-[요약본 연결 필수 규칙]
-6. 각 문제의 모범 답안(answer)을 1번부터 마지막 번호까지 순서대로 이어 붙이면, 자연스러운 연결어(${connectors})를 갖춘 하나의 완성된 전체 지문 요약문(Summary Paragraph)이 되어야 해.`;
-            }
-
-            // 기존 컨셉 · 시험형 · 스크립트 파트 공통 출제 기준
-            const includeSixthCopy = hasSixthCopyingQuestion(sId);
-            return `학습 단계: ${stageName} (Stage ${sId})
+            // 논픽션·컨셉·시험형·스크립트 파트: 기존 5~6문항 구성 그대로 유지
+            return `학습 단계: ${stageName} (Stage ${id})
 다음 유형과 순서대로 정확히 ${includeSixthCopy ? 6 : 5}문항을 영어로 출제해줘 (보기 기호는 a., b., c., d. 사용):
 1번(objective): 지문 내용 일치/불일치 또는 사실 확인 객관식 진술 찾기 문제 (4지선다 a~d)
 2번(objective): 지문 세부 내용 이해 객관식 진술 찾기 문제 (4지선다 a~d)
@@ -657,27 +657,19 @@ ${flowGuide}
 5번(subjective): 지문의 핵심 내용을 한 문장으로 요약하기(Summary) 서술형 문제 (options는 빈 배열 [])${includeSixthCopy ? `\n6번(copying): 초급 학생이 따라 쓰기 좋은 본문의 핵심 영어 문장 1개 그대로 추출 (question에 영어 문장, options는 [], answer에 자연스러운 한글 해석)` : ''}`;
         };
 
-        const generateAIPrompt = (passageText, stageId, partId = 'novel') => {
-            const sId = Number(stageId);
-            const isSummaryPrep = isSummaryPrepPart(partId, sId);
-            const includeSixthCopy = !isSummaryPrep && hasSixthCopyingQuestion(sId);
-            const stage = STAGES[sId] || STAGES[3];
-            const quizCountGuide = isSummaryPrep
-                ? '지문 길이에 맞춘 유동 4~5개의 요약 준비형 문제 배열'
-                : `정확히 ${includeSixthCopy ? 6 : 5}개의 문제 배열`;
-            const quizItemGuide = isSummaryPrep && sId <= 2
-                ? '{"type": "objective", "question": "쉬운 영어 질문 (짧은 한글 뜻)", "options": ["a. ...", "b. ...", "c. ...", "d. ..."], "answer": "a. 정답 문장 전체"}'
-                : isSummaryPrep && sId >= 3
-                ? '{"type": "subjective", "question": "쉬운 영어 질문", "options": [], "answer": "요약에 바로 이어지는 1문장 모범 답안"}'
-                : '{"type": "objective" | "subjective" | "copying", "question": "질문", "options": ["a. ...", "b. ...", "c. ...", "d. ..."], "answer": "정답 및 간단한 해설"}';
-
+        const generateAIPrompt = (passageText, stageId, partId = 'other') => {
+            const includeSixthCopy = hasSixthCopyingQuestion(stageId);
+            const stage = STAGES[stageId] || STAGES[3];
+            const quizCountGuide = partId === 'novel'
+                ? (includeSixthCopy ? '4~5개의 요약 준비형 문제 + 마지막 1개의 문장 따라쓰기(총 5~6개)' : '지문 길이에 맞춘 4~5개의 요약 준비형 문제')
+                : `정확히 ${includeSixthCopy ? 6 : 5}개의 문제`;
             return `너는 영어 리딩 학원 교재 전문가야. 아래 영어 지문(${stage.name}, ${stage.grade})을 분석해서 반드시 유효한 JSON 객체 하나만 반환해줘.
 
 1. "vocab": 학생이 꼭 알아야 할 핵심 영단어 8~10개 배열.
    각 항목: {"word": "영단어", "meaning": "명확한 한글 뜻", "sentence": "본문 속 예문", "extra_sentence": "일상에서 쓰기 좋은 쉬운 추가 예문"}
-2. "quizzes": 아래 구성에 맞춘 ${quizCountGuide}.
-${buildQuizStructurePrompt(sId, partId)}
-   각 항목: ${quizItemGuide}
+2. "quizzes": 아래 구성에 맞춘 ${quizCountGuide} 배열.
+${buildQuizStructurePrompt(stageId, partId)}
+   각 항목: {"type": "objective" | "subjective" | "copying", "question": "질문", "options": ["a. ...", "b. ...", "c. ...", "d. ..."], "answer": "정답 문장"}
 3. "phrases": 아이들이 소리 내어 말하기(Let's Speak) 연습하기 좋은 지문 핵심 문장 6~8개 배열.
    각 항목: {"kor": "자연스러운 한글 해석", "eng": "영어 문장"}
 
@@ -1389,7 +1381,7 @@ ${passageText}`;
                 }
                 setIsExtracting(true);
                 try {
-                    const rawRes = await callGeminiText(generateAIPrompt(passage.text, book.stage, book.part), true);
+                    const rawRes = await callGeminiText(generateAIPrompt(passage.text, book.stage, book.part);
                     const data = parseAIResponse(rawRes);
                     await savePassageData({
                         vocab: data.vocab || [],
@@ -1714,124 +1706,231 @@ ${passageText}`;
             );
         };
 
-        const QuizEditor = ({ quizzes = [], passageText = "", bookStage = 3, bookPart = 'novel', onUpdate, showAlert }) => {
+        const QuizEditor = ({ quizzes = [], passageText = "", bookStage = 3, bookPart = 'other', onUpdate, isCopying, showAlert }) => {
             const [localQ, setLocalQ] = useState(quizzes);
             const [isGeneratingQuiz, setIsGeneratingQuiz] = useState(false);
-            const sId = Number(bookStage);
-            const isSummaryPrep = isSummaryPrepPart(bookPart, sId);
-            const partName = bookPart === 'nonfiction' ? '논픽션' : '소설';
-            const includeSixthCopy = !isSummaryPrep && hasSixthCopyingQuestion(sId);
-            const targetCount = includeSixthCopy ? 6 : 5;
-            const combinedSummary = useMemo(() => buildNovelSummaryFromQuizzes(localQ), [localQ]);
-            const ref = useRef(onUpdate);
-            useEffect(() => { ref.current = onUpdate; }, [onUpdate]);
-            const sync = useRef(false);
+            const isNovelPart = bookPart === 'novel';
+            const isNovelObjective = isNovelPart && Number(bookStage) <= 2;
+            const includeSixthCopy = hasSixthCopyingQuestion(bookStage);
+            const targetQuizCountLabel = isNovelPart
+                ? (includeSixthCopy ? '4~5문제 + 따라쓰기 1' : '유동 4~5문제')
+                : `${includeSixthCopy ? 6 : 5}문제`;
 
-            useEffect(() => { sync.current = true; setLocalQ(quizzes); }, [quizzes]);
+            const onUpdateRef = useRef(onUpdate);
+            useEffect(() => { onUpdateRef.current = onUpdate; }, [onUpdate]);
+            const isSyncing = useRef(false);
+
             useEffect(() => {
-                if (sync.current) { sync.current = false; return; }
-                const t = setTimeout(() => ref.current(localQ), 700);
-                return () => clearTimeout(t);
-            }, [localQ]);
+                isSyncing.current = true;
+                setLocalQ(quizzes);
+            }, [quizzes]);
 
-            const handleGenerateQuizzes = async () => {
-                if (!passageText.trim()) return showAlert?.("먼저 지문 편집 탭에서 본문을 입력해 주세요.");
+            // 퀴즈 초단위 자동 저장
+            useEffect(() => {
+                if (isSyncing.current) {
+                    isSyncing.current = false;
+                    return;
+                }
+                const timer = setTimeout(() => {
+                    onUpdateRef.current(localQ);
+                }, 800);
+                return () => clearTimeout(timer);
+            }, [localQ]);
+            
+            const handleSave = () => onUpdateRef.current(localQ);
+            const modelSummaryPreview = useMemo(() => (
+                isNovelPart ? buildNovelSummaryText(localQ) : ""
+            ), [isNovelPart, localQ]);
+
+            const getQuestionTypeBadge = (idx, q) => {
+                if (q?.type === 'copying') {
+                    return { label: "문장 따라쓰기 (Trace & Write)", color: "bg-emerald-100 text-emerald-800 border-emerald-300" };
+                }
+                if (isNovelPart) {
+                    return q?.type === 'subjective'
+                        ? { label: `요약 준비 ${idx + 1} • 주관식`, color: "bg-indigo-100 text-indigo-800 border-indigo-300" }
+                        : { label: `요약 준비 ${idx + 1} • 객관식`, color: "bg-amber-100 text-amber-800 border-amber-300" };
+                }
+                if (includeSixthCopy && idx === 5) return { label: "문장 따라쓰기 (Trace & Write)", color: "bg-emerald-100 text-emerald-800 border-emerald-300" };
+                if (idx === 0 || idx === 1) return { label: "객관식 진술 찾기", color: "bg-blue-100 text-blue-800 border-blue-300" };
+                if (idx === 2) return { label: "단어 뜻 매칭", color: "bg-purple-100 text-purple-800 border-purple-300" };
+                if (idx === 3) return { label: "빈칸 넣기", color: "bg-amber-100 text-amber-800 border-amber-300" };
+                if (idx === 4) return { label: "요약하기 (Summary)", color: "bg-rose-100 text-rose-800 border-rose-300" };
+                return { label: q?.type === 'subjective' ? "서술형 문제" : "객관식 문제", color: "bg-gray-100 text-gray-700 border-gray-300" };
+            };
+
+            const handleGenerateCustomQuizzes = async () => {
+                if (!passageText || !passageText.trim()) {
+                    if (showAlert) showAlert("먼저 지문 편집 탭에서 본문 내용을 입력해 주세요.");
+                    return;
+                }
                 setIsGeneratingQuiz(true);
                 try {
-                    const countGuide = isSummaryPrep
-                        ? '지문 길이에 따라 4~5개의 요약 준비형 문제를 JSON 배열로만 반환해줘.'
-                        : `정확히 ${targetCount}개의 문제를 JSON 배열로만 반환해줘.`;
-                    const itemSchema = isSummaryPrep && sId <= 2
-                        ? '{"type": "objective", "question": "쉬운 영어 질문 (짧은 한글 뜻)", "options": ["a. ...", "b. ...", "c. ...", "d. ..."], "answer": "a. 정답 문장 전체"}'
-                        : isSummaryPrep && sId >= 3
-                        ? '{"type": "subjective", "question": "쉬운 영어 질문", "options": [], "answer": "요약에 이어지는 1문장 모범 답안"}'
-                        : '{"type": "objective" | "subjective" | "copying", "question": "질문", "options": ["a. ...", "b. ...", "c. ...", "d. ..."], "answer": "정답 및 해설"}';
+                    const formatGuide = isNovelPart
+                        ? (isNovelObjective
+                            ? `[
+  {"type": "objective", "question": "쉬운 영어 질문 (짧은 한글 힌트)", "options": ["a. 완전한 문장", "b. ...", "c. ...", "d. ..."], "answer": "a. 완전한 정답 문장"}${includeSixthCopy ? `,\n  {"type": "copying", "question": "따라 쓸 본문 영어 문장", "options": [], "answer": "한글 해석"}` : ''}
+]`
+                            : `[
+  {"type": "subjective", "question": "쉬운 영어 질문", "options": [], "answer": "요약으로 이어지는 영어 모범 문장 1개"}${includeSixthCopy ? `,\n  {"type": "copying", "question": "따라 쓸 본문 영어 문장", "options": [], "answer": "한글 해석"}` : ''}
+]`)
+                        : `[
+  {"type": "objective", "question": "질문", "options": ["a. ...", "b. ...", "c. ...", "d. ..."], "answer": "정답 및 해설"},
+  {"type": "subjective", "question": "요약 질문", "options": [], "answer": "모범 답안"}${includeSixthCopy ? `,\n  {"type": "copying", "question": "따라 쓸 본문 핵심 영어 문장 1개", "options": [], "answer": "한글 해석"}` : ''}
+]`;
 
-                    const prompt = `다음 영어 지문을 읽고, 아래 구성에 맞춰 ${countGuide}\n${buildQuizStructurePrompt(sId, bookPart)}\n각 항목: ${itemSchema}\n\n지문:\n${passageText}`;
-                    const raw = await callGeminiText(prompt, true);
-                    const parsed = extractJsonFromText(raw, true);
-                    if (Array.isArray(parsed) && parsed.length) {
+                    const prompt = `다음 영어 지문을 읽고, 아래 구성에 맞춰 문제를 JSON 배열로만 반환해줘.
+${buildQuizStructurePrompt(bookStage, bookPart)}
+
+반드시 아래 JSON 배열 형식으로만 반환해:
+${formatGuide}
+
+지문:
+${passageText}`;
+                    const rawRes = await callGeminiText(prompt, true);
+                    const cleanStr = rawRes.replace(/```json/gi, '').replace(/```/g, '').trim();
+                    const parsed = JSON.parse(cleanStr);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
                         setLocalQ(parsed);
-                        ref.current(parsed);
-                        showAlert?.(isSummaryPrep
-                            ? `${partName} 요약 준비형 ${parsed.length}문항(${sId <= 2 ? '객관식' : '주관식'})이 자동 생성되었습니다!`
-                            : `맞춤형 독해 문제 ${parsed.length}문항이 자동 생성되었습니다!`
-                        );
+                        onUpdateRef.current(parsed);
+                        if (showAlert) {
+                            showAlert(isNovelPart
+                                ? `소설 요약 준비형 문제 ${parsed.length}문항이 자동 생성되었습니다! 답을 모으면 하나의 요약본이 완성됩니다.`
+                                : `맞춤형 문제 ${parsed.length}개가 성공적으로 세팅되었습니다!`);
+                        }
                     }
-                } catch (err) {
-                    showAlert?.(`문제 자동 생성 오류:\n${err?.message || '다시 시도해 주세요.'}`);
-                } finally {
-                    setIsGeneratingQuiz(false);
+                } catch (e) {
+                    console.error(e);
+                    if (showAlert) showAlert("문제 자동 생성 중 오류가 발생했습니다.");
                 }
+                setIsGeneratingQuiz(false);
             };
 
             return (
-                <div className="space-y-5 font-body">
-                    <div className="bg-red-50 p-4 rounded-2xl border-[3px] border-red-200 flex flex-wrap justify-between items-center gap-3">
+                <div className="space-y-6 font-body">
+                    <div className={`flex flex-col sm:flex-row justify-between items-start sm:items-center p-4 rounded-2xl border-[3px] gap-4 ${isNovelPart ? 'bg-amber-50 border-amber-300' : 'bg-red-50 border-red-200'}`}>
                         <div>
-                            <span className="font-bold text-red-900 text-lg flex items-center gap-2"><Icon name="HelpCircle" size={20} className="text-hc-red"/> {isSummaryPrep ? `${partName} 요약 준비형 문제 (${localQ.length}문항)` : `독해 문제 (${localQ.length}문항)`}</span>
-                            {isSummaryPrep ? (
-                                <span className="text-xs font-bold text-amber-800 block mt-0.5">
-                                    {sId <= 2 ? 'Stage 1~2 객관식 유동 4~5문항 • i-1 쉬운 질문 · 정답 연결 요약본' : 'Stage 3~7 주관식 유동 4~5문항 • i-1 쉬운 질문 · 모범 답안 연결 요약본'}
-                                </span>
-                            ) : includeSixthCopy ? (
-                                <span className="text-xs font-bold text-emerald-700">초급리더·초기리딩: 6번 문장 따라쓰기 포함</span>
-                            ) : null}
+                            <span className={`font-bold text-lg flex items-center gap-2 ${isNovelPart ? 'text-amber-950' : 'text-red-900'}`}>
+                                <Icon name="HelpCircle" size={22} className={isNovelPart ? 'text-amber-600' : 'text-hc-red'}/>
+                                {isNovelPart
+                                    ? `소설 요약 준비형 문제 (${localQ.length}문항 • ${isNovelObjective ? '객관식' : '주관식'})`
+                                    : `맞춤형 독해 문제 구성 (${localQ.length}문항)`}
+                            </span>
+                            <p className={`text-xs font-bold mt-1 ${isNovelPart ? 'text-amber-800' : 'text-red-700'}`}>
+                                {isNovelPart ? (
+                                    <>
+                                        지문 길이에 맞춰 유동 4~5문항 출제 • 답안을 모으면 하나의 전체 요약본 완성!
+                                        {includeSixthCopy && <span className="text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md ml-1">+ 마지막 문장 따라쓰기 유지</span>}
+                                    </>
+                                ) : (
+                                    <>
+                                        ①·② 객관식 진술 찾기(2) + ③ 단어 뜻 매칭(1) + ④ 빈칸 넣기(1) + ⑤ 요약하기(1)
+                                        {includeSixthCopy && <span className="text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md ml-1">+ ⑥ 문장 따라쓰기(초급리더·초기리딩 전용)</span>}
+                                    </>
+                                )}
+                            </p>
                         </div>
-                        <button onClick={handleGenerateQuizzes} disabled={isGeneratingQuiz} className="chunky-btn bg-hc-red text-white px-4 py-2 text-xs md:text-sm flex items-center gap-1.5 hover:bg-red-600">
-                            {isGeneratingQuiz ? <><div className="loader w-3.5 h-3.5 border-2 border-t-white"></div> 생성 중...</> : <><Icon name="Sparkles" size={16}/> {isSummaryPrep ? 'AI 요약 4~5문제 재설정' : `AI 맞춤 ${targetCount}문제 재설정`}</>}
+                        <button 
+                            onClick={handleGenerateCustomQuizzes} 
+                            disabled={isGeneratingQuiz}
+                            className={`chunky-btn text-white px-4 py-2.5 text-sm font-bold flex items-center gap-2 shrink-0 ${isNovelPart ? 'bg-amber-500 hover:bg-amber-600' : 'bg-hc-red hover:bg-red-600'}`}
+                        >
+                            {isGeneratingQuiz
+                                ? <><div className="loader w-4 h-4 border-t-white"></div> 문제 생성 중...</>
+                                : <><Icon name="Sparkles" size={18}/> {isNovelPart ? `AI 소설 요약형 생성 (${targetQuizCountLabel})` : `AI 맞춤 ${targetQuizCountLabel} 자동 재설정`}</>}
                         </button>
                     </div>
 
-                    {isSummaryPrep && combinedSummary && (
-                        <div className="bg-amber-50 border-[3px] border-amber-300 rounded-2xl p-4 space-y-2">
-                            <div className="flex flex-wrap justify-between items-center gap-2">
-                                <span className="font-bold text-amber-900 text-sm flex items-center gap-1.5">✨ 정답을 순서대로 합친 완성 요약본 (Summary Preview)</span>
-                                <button onClick={() => speakInstantTTS(combinedSummary, 0.95)} className="chunky-btn bg-white text-amber-900 px-3 py-1 text-xs flex items-center gap-1">
-                                    <Icon name="Volume2" size={14}/> 요약본 듣기
-                                </button>
+                    {/* 소설 파트: 1~N번 모범 답안을 합친 완성 요약본 실시간 미리보기 */}
+                    {isNovelPart && modelSummaryPreview && (
+                        <div className="bg-indigo-50 border-[3px] border-indigo-300 rounded-2xl p-5">
+                            <div className="text-xs font-extrabold text-indigo-700 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                                <Icon name="BookOpenCheck" size={16}/> ✨ 답안을 순서대로 합친 모범 이야기 요약본 (자동 생성)
                             </div>
-                            <p className="font-body font-bold text-base text-gray-800 leading-relaxed bg-white/80 p-3 rounded-xl border border-amber-200">{combinedSummary}</p>
+                            <p className="font-body font-extrabold text-lg text-indigo-950 leading-relaxed">
+                                {modelSummaryPreview}
+                            </p>
+                        </div>
+                    )}
+
+                    {localQ.length === 0 && (
+                        <div className="text-center py-12 bg-gray-50 rounded-3xl border-[3px] border-dashed border-gray-300">
+                            <p className="font-bold text-gray-500 text-lg mb-3">등록된 문제가 없습니다.</p>
+                            <button onClick={handleGenerateCustomQuizzes} disabled={isGeneratingQuiz} className="chunky-btn bg-hc-orange text-white px-6 py-3 font-bold text-base inline-flex items-center gap-2">
+                                <Icon name="Zap" size={20}/> 지금 AI로 {isNovelPart ? '소설 요약형 문제' : `맞춤 ${targetQuizCountLabel}`} 자동 세팅하기
+                            </button>
                         </div>
                     )}
 
                     {localQ.map((q, i) => {
-                        const isCopying = q.type === 'copying';
+                        const badge = getQuestionTypeBadge(i, q);
+                        const isCopyingItem = q.type === 'copying';
                         return (
-                            <div key={i} className="bg-hc-paper border-[4px] border-hc-dark p-5 rounded-2xl space-y-3">
-                                <div className="flex flex-wrap justify-between items-center gap-2">
-                                    <span className="bg-hc-dark text-white font-bold px-3 py-0.5 rounded-xl font-hand">Question {i + 1}</span>
-                                    <div className="flex gap-2">
-                                        <select
-                                            value={q.type || 'objective'}
-                                            onChange={e => {
+                        <div key={i} className="bg-hc-paper border-[4px] border-hc-dark p-6 rounded-3xl relative">
+                            <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
+                                <div className="flex items-center gap-2">
+                                    <span className="bg-hc-dark text-white font-bold px-3.5 py-1 rounded-xl font-hand text-lg">Question {i + 1}</span>
+                                    <span className={`text-xs font-extrabold px-3 py-1 rounded-xl border-2 ${badge.color}`}>{badge.label}</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <select 
+                                        value={q.type || 'objective'} 
+                                        onChange={e => {
+                                            const n = [...localQ];
+                                            n[i].type = e.target.value;
+                                            if (e.target.value === 'copying' || e.target.value === 'subjective') {
+                                                n[i].options = [];
+                                            } else if (!n[i].options || n[i].options.length === 0) {
+                                                n[i].options = ["a. ", "b. ", "c. ", "d. "];
+                                            }
+                                            setLocalQ(n);
+                                        }}
+                                        className="text-xs font-bold bg-white border-2 border-gray-300 text-gray-700 px-2.5 py-1.5 rounded-xl focus:border-hc-dark outline-none"
+                                    >
+                                        <option value="objective">객관식 (4지선다)</option>
+                                        <option value="subjective">주관식 / 요약 서술형</option>
+                                        <option value="copying">문장 따라쓰기 (Trace & Write)</option>
+                                    </select>
+                                    {!isCopyingItem && (
+                                        <button 
+                                            onClick={() => {
                                                 const n = [...localQ];
-                                                const nextType = e.target.value;
-                                                n[i] = { ...n[i], type: nextType, options: nextType === 'objective' ? (n[i].options?.length ? n[i].options : ["a. ", "b. ", "c. ", "d. "]) : [] };
+                                                n[i].options = ["a. ", "b. ", "c. ", "d. "];
+                                                n[i].type = 'objective';
                                                 setLocalQ(n);
                                             }}
-                                            className="text-xs font-bold bg-white border-2 border-gray-300 px-2.5 py-1 rounded-xl"
+                                            className="text-xs font-bold bg-white border-2 border-hc-blue text-hc-blue px-3 py-1.5 rounded-xl hover:bg-blue-50 transition-colors"
                                         >
-                                            <option value="objective">객관식 (4지선다)</option>
-                                            <option value="subjective">서술형 / 요약하기</option>
-                                            <option value="copying">문장 따라쓰기</option>
-                                        </select>
-                                        <button onClick={() => { const n = localQ.filter((_, idx) => idx !== i); setLocalQ(n); ref.current(n); }} className="text-hc-red bg-white p-1.5 rounded-xl border-2 border-hc-red"><Icon name="Trash2" size={16}/></button>
-                                    </div>
+                                            + 4지선다(a~d) 틀
+                                        </button>
+                                    )}
+                                    <button onClick={()=>{const n=[...localQ]; n.splice(i,1); setLocalQ(n); onUpdate(n);}} className="text-hc-red bg-white p-2 rounded-xl border-2 border-hc-red hover:bg-red-50 transition-colors" title="문항 삭제"><Icon name="Trash2" size={18}/></button>
                                 </div>
-                                <textarea value={q.question || ""} onChange={e => { const n = [...localQ]; n[i] = { ...n[i], question: e.target.value }; setLocalQ(n); }} rows={2} placeholder={isCopying ? "따라 쓸 영어 문장..." : "질문 내용..."} className="w-full border-2 border-gray-300 p-3 rounded-xl font-bold text-lg bg-white" />
-                                {!isCopying && (
-                                    <textarea value={(q.options || []).join('\n')} onChange={e => { const n = [...localQ]; n[i] = { ...n[i], options: e.target.value.split('\n') }; setLocalQ(n); }} rows={3} placeholder={"a. 보기 1\nb. 보기 2 (서술형은 비워두세요)"} className="w-full border-2 border-gray-300 p-3 rounded-xl text-sm bg-white" />
-                                )}
-                                <input value={q.answer || ""} onChange={e => { const n = [...localQ]; n[i] = { ...n[i], answer: e.target.value }; setLocalQ(n); }} placeholder={isCopying ? "한글 해석" : "모범 답안"} className="w-full border-2 border-gray-300 p-2.5 rounded-xl font-bold text-hc-blue bg-white" />
                             </div>
-                        );
-                    })}
 
-                    <div className="flex flex-wrap gap-2.5 pt-2">
-                        <button onClick={() => setLocalQ([...localQ, { type: 'objective', question: "", options: ["a. ", "b. ", "c. ", "d. "], answer: "" }])} className="border-dashed border-[3px] border-sky-300 bg-sky-50 py-3 px-4 flex-1 rounded-2xl font-bold text-sky-700 text-sm">+ 객관식</button>
-                        <button onClick={() => setLocalQ([...localQ, { type: 'subjective', question: "Summarize the main idea.", options: [], answer: "" }])} className="border-dashed border-[3px] border-rose-300 bg-rose-50 py-3 px-4 flex-1 rounded-2xl font-bold text-rose-700 text-sm">+ 서술형/요약</button>
-                        <button onClick={() => setLocalQ([...localQ, { type: 'copying', question: "", options: [], answer: "" }])} className="border-dashed border-[3px] border-emerald-300 bg-emerald-50 py-3 px-4 flex-1 rounded-2xl font-bold text-emerald-700 text-sm">+ 문장 따라쓰기</button>
+                            <label className="font-bold mb-2 block text-base text-gray-700">
+                                {isCopyingItem ? '따라 쓸 본문 영어 문장 (학생이 그대로 보고 따라 쓰게 됩니다)' : '질문 내용'}
+                            </label>
+                            <textarea value={q.question} onChange={e=>{const n=[...localQ]; n[i].question=e.target.value; setLocalQ(n)}} className="w-full border-[3px] border-gray-300 focus:border-hc-dark outline-none p-4 rounded-xl font-bold text-xl mb-4 transition-colors bg-white" rows={2} placeholder={isCopyingItem ? "예: The little boy drew birds by the river every day." : "질문을 입력하세요..."}/>
+                            
+                            {!isCopyingItem && (
+                                <>
+                                    <label className="font-bold mb-2 block text-base text-gray-700">객관식 보기 (a, b, c, d • 주관식은 비워두세요)</label>
+                                    <textarea value={(q.options||[]).join('\n')} onChange={e=>{const n=[...localQ]; n[i].options=e.target.value.split('\n'); setLocalQ(n)}} className="w-full border-[3px] border-gray-300 focus:border-hc-dark outline-none p-4 rounded-xl mb-4 transition-colors text-lg bg-white" rows={4} placeholder={"a. 보기 1\nb. 보기 2\nc. 보기 3\nd. 보기 4 (주관식의 경우 비워두시면 밑줄 답안란이 생성됩니다)"}/>
+                                </>
+                            )}
+                            
+                            <label className="font-bold mb-2 block text-base text-gray-700">
+                                {isCopyingItem ? '한글 해석 (선택)' : isNovelPart ? '요약본에 합쳐질 모범 영어 문장' : '모범 답안 및 해설'}
+                            </label>
+                            <input type="text" value={q.answer||""} onChange={e=>{const n=[...localQ]; n[i].answer=e.target.value; setLocalQ(n)}} className="w-full border-[3px] border-gray-300 focus:border-hc-dark outline-none p-4 rounded-xl transition-colors text-lg font-bold text-hc-blue bg-white" placeholder={isCopyingItem ? "예: 그 어린 소년은 매일 강가에서 새를 그렸습니다." : "정답 문장을 입력하세요"}/>
+                        </div>
+                    )})}
+                    <div className="flex flex-wrap gap-3 pt-4">
+                        <button onClick={()=>setLocalQ([...localQ, {type:'objective', question:"", options:["a. ", "b. ", "c. ", "d. "], answer:""}])} className="border-dashed border-[4px] border-sky-300 bg-sky-50/50 py-4 px-5 flex-1 rounded-2xl font-bold text-sky-700 text-base hover:bg-sky-50 transition-colors">+ 객관식 문제 추가</button>
+                        <button onClick={()=>setLocalQ([...localQ, {type:'subjective', question:"", options:[], answer:""}])} className="border-dashed border-[4px] border-rose-300 bg-rose-50/50 py-4 px-5 flex-1 rounded-2xl font-bold text-rose-700 text-base hover:bg-rose-50 transition-colors">+ 주관식/요약 추가</button>
+                        <button onClick={()=>setLocalQ([...localQ, {type:'copying', question:"", options:[], answer:""}])} className="border-dashed border-[4px] border-emerald-300 bg-emerald-50/50 py-4 px-5 flex-1 rounded-2xl font-bold text-emerald-700 text-base hover:bg-emerald-50 transition-colors">+ 문장 따라쓰기 추가</button>
+                        <button onClick={handleSave} className="chunky-btn bg-hc-blue text-white py-4 px-8 w-full md:w-auto text-xl font-bold hover:bg-blue-600">저장</button>
                     </div>
                 </div>
             );
