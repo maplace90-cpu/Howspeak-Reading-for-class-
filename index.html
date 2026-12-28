@@ -1710,7 +1710,6 @@ ${passageText}`;
             const [localQ, setLocalQ] = useState(quizzes);
             const [isGeneratingQuiz, setIsGeneratingQuiz] = useState(false);
             const isSummaryPart = bookPart === 'novel' || bookPart === 'script';
-            const isSummaryPart = isSummaryPart;
             const isNovelObjective = isSummaryPart && Number(bookStage) <= 2;
             const includeSixthCopy = hasSixthCopyingQuestion(bookStage);
             const targetQuizCountLabel = isSummaryPart
