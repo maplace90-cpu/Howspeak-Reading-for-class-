@@ -2614,65 +2614,70 @@ ${passageText}`;
             }, [timer]);
 
             const renderReading = (compact = false) => {
-                // [그림책 모드 3단계] Stage 0(파닉스)·Stage 1(디코더블) 전용 여백 0 전면 그림책 수업 뷰
+                // [그림책 모드 3단계] Stage 0(파닉스)·Stage 1(디코더블) 전용 A4 세로 비율 전면 그림책 수업 뷰 (PDF와 동일 비율)
                 if (isPictureBook) {
                     const currentPb = pbPages[pageIdx] || pbPages[0] || { image: '', sentences: [] };
                     const pageTextLen = currentPb.sentences.reduce((acc, s) => acc + s.text.length, 0);
                     const pbTextSize = compact
-                        ? (pageTextLen > 120 ? 'text-xl md:text-2xl' : 'text-2xl md:text-3xl')
-                        : (pageTextLen > 140 ? 'text-2xl md:text-3xl' : pageTextLen > 80 ? 'text-3xl md:text-4xl' : 'text-3xl md:text-5xl');
+                        ? (pageTextLen > 120 ? 'text-lg md:text-xl' : 'text-xl md:text-2xl')
+                        : (pageTextLen > 140 ? 'text-xl md:text-2xl' : pageTextLen > 80 ? 'text-2xl md:text-3xl' : 'text-2xl md:text-4xl');
 
                     return (
-                        <div className={`w-full ${compact ? 'h-[82vh]' : 'h-[calc(100vh-64px)]'} flex flex-col relative overflow-hidden bg-slate-950`}>
-                            {/* 리더스북처럼 지면 전체를 덮는 전면 그림책 페이지 */}
-                            <div className="relative flex-1 w-full overflow-hidden bg-slate-900">
-                                {currentPb.image ? (
-                                    <img src={currentPb.image} alt={`Page ${pageIdx + 1}`} className="absolute inset-0 w-full h-full object-cover" />
-                                ) : (
-                                    <div className="absolute inset-0 bg-slate-100 flex items-center justify-center pb-28 text-gray-400 font-bold">
-                                        그림이 등록되지 않은 페이지입니다
-                                    </div>
-                                )}
-
-                                {/* 상단 최소 정보 배지 */}
-                                <div className="absolute top-3 left-3 right-3 z-20 flex justify-between items-center gap-2 pointer-events-none">
-                                    <span className="bg-white/92 text-hc-dark border-2 border-hc-dark px-3 py-0.5 rounded-full text-xs font-extrabold shadow-sm">
-                                        Week {week} • {passage.title || STAGES[book.stage]?.name} ({pageIdx + 1}/{pbPages.length})
-                                    </span>
-                                    {voiceActor !== 'browser' && sentences.length > 0 && (
-                                        <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${ttsReadyCount < sentences.length ? 'bg-blue-50/95 text-blue-700 border-blue-300 animate-pulse' : 'bg-emerald-50/95 text-emerald-700 border-emerald-300'}`}>
-                                            {ttsReadyCount < sentences.length ? `⬇️ 음성 준비 ${ttsReadyCount}/${sentences.length}` : '✅ 원어민 준비 완료'}
-                                        </span>
-                                    )}
-                                </div>
-
-                                {/* 위에서 2/3 지점 아래(하단 1/3 영역): 선명한 흰색 패널 + 굵은 검정 글씨 */}
+                        <div className={`w-full ${compact ? 'h-[82vh]' : 'h-[calc(100vh-58px)]'} flex flex-col items-center justify-between gap-2.5 px-3 py-3 bg-slate-900 overflow-hidden`}>
+                            {/* A4 세로(210:297) 책 지면 비율 유지 — PC 화면에서도 확대·잘림 없이 PDF와 동일한 구도 */}
+                            <div className="flex-1 min-h-0 w-full flex items-center justify-center">
                                 <div
-                                    className="absolute inset-x-0 bottom-0 h-1/3 z-10 flex items-center justify-center px-6 py-4 text-center"
-                                    style={{ background: 'rgba(255, 255, 255, 0.93)', borderTop: '3px solid rgba(28, 28, 28, 0.18)' }}
+                                    className="relative h-full max-w-full rounded-xl overflow-hidden border-[3px] border-white/20 shadow-2xl bg-white"
+                                    style={{ aspectRatio: '210 / 297' }}
                                 >
-                                    <div className={`w-full font-body font-extrabold leading-snug text-hc-dark break-keep ${pbTextSize}`}>
-                                        {currentPb.sentences.length > 0 ? currentPb.sentences.map(item => (
-                                            <span
-                                                key={item.index}
-                                                onClick={() => playSentence(item.index, false)}
-                                                className={`sentence-clickable inline mr-2 px-1.5 py-0.5 rounded-lg ${
-                                                    loadingIdx === item.index ? 'bg-blue-100 border-b-[4px] border-hc-blue text-hc-dark animate-pulse'
-                                                    : playingIdx === item.index ? 'bg-[#FFE082] border-b-[4px] border-hc-orange text-hc-dark'
-                                                    : lastIdx === item.index ? 'bg-amber-100/80 border-b-[2px] border-amber-400' : ''
-                                                }`}
-                                            >
-                                                {applyVisualWordsReact(item.text, book.stage, visualOn)}
+                                    {currentPb.image ? (
+                                        <img src={currentPb.image} alt={`Page ${pageIdx + 1}`} className="absolute inset-0 w-full h-full object-cover" />
+                                    ) : (
+                                        <div className="absolute inset-0 bg-slate-100 flex items-center justify-center pb-28 text-gray-400 font-bold">
+                                            그림이 등록되지 않은 페이지입니다
+                                        </div>
+                                    )}
+
+                                    {/* 상단 최소 정보 배지 */}
+                                    <div className="absolute top-3 left-3 right-3 z-20 flex justify-between items-center gap-2 pointer-events-none">
+                                        <span className="bg-white/92 text-hc-dark border-2 border-hc-dark px-3 py-0.5 rounded-full text-xs font-extrabold shadow-sm">
+                                            Week {week} • {passage.title || STAGES[book.stage]?.name} ({pageIdx + 1}/{pbPages.length})
+                                        </span>
+                                        {voiceActor !== 'browser' && sentences.length > 0 && (
+                                            <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${ttsReadyCount < sentences.length ? 'bg-blue-50/95 text-blue-700 border-blue-300 animate-pulse' : 'bg-emerald-50/95 text-emerald-700 border-emerald-300'}`}>
+                                                {ttsReadyCount < sentences.length ? `⬇️ 음성 준비 ${ttsReadyCount}/${sentences.length}` : '✅ 원어민 준비 완료'}
                                             </span>
-                                        )) : (
-                                            <span className="text-gray-400 text-base font-bold">(이 페이지에 입력된 문장이 없습니다)</span>
                                         )}
+                                    </div>
+
+                                    {/* 위에서 2/3 지점 아래(하단 1/3 영역): 선명한 흰색 패널 + 굵은 검정 글씨 */}
+                                    <div
+                                        className="absolute inset-x-0 bottom-0 h-1/3 z-10 flex items-center justify-center px-6 py-4 text-center"
+                                        style={{ background: 'rgba(255, 255, 255, 0.93)', borderTop: '3px solid rgba(28, 28, 28, 0.18)' }}
+                                    >
+                                        <div className={`w-full font-body font-extrabold leading-snug text-hc-dark break-keep ${pbTextSize}`}>
+                                            {currentPb.sentences.length > 0 ? currentPb.sentences.map(item => (
+                                                <span
+                                                    key={item.index}
+                                                    onClick={() => playSentence(item.index, false)}
+                                                    className={`sentence-clickable inline mr-2 px-1.5 py-0.5 rounded-lg ${
+                                                        loadingIdx === item.index ? 'bg-blue-100 border-b-[4px] border-hc-blue text-hc-dark animate-pulse'
+                                                        : playingIdx === item.index ? 'bg-[#FFE082] border-b-[4px] border-hc-orange text-hc-dark'
+                                                        : lastIdx === item.index ? 'bg-amber-100/80 border-b-[2px] border-amber-400' : ''
+                                                    }`}
+                                                >
+                                                    {applyVisualWordsReact(item.text, book.stage, visualOn)}
+                                                </span>
+                                            )) : (
+                                                <span className="text-gray-400 text-base font-bold">(이 페이지에 입력된 문장이 없습니다)</span>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
                             </div>
 
                             {/* 책 바깥 하단 조작 바 (그림을 가리지 않음) */}
-                            <div className="w-full bg-white border-[3px] border-hc-dark rounded-2xl px-4 py-2.5 flex flex-wrap justify-between items-center gap-3 shadow-chunky-sm">
+                            <div className="w-full max-w-[760px] shrink-0 bg-white border-[3px] border-hc-dark rounded-2xl px-4 py-2 flex flex-wrap justify-between items-center gap-3 shadow-chunky-sm">
                                 <button onClick={() => isPlaying ? stopAudio() : playSentence(lastIdx !== -1 ? lastIdx : 0, true)} disabled={!sentences.length} className={`chunky-btn px-4 py-2 text-sm flex items-center gap-2 ${isPlaying ? 'bg-hc-red text-white' : 'bg-hc-yellow text-hc-dark'}`}>
                                     <Icon name={isPlaying ? "Square" : "Volume2"} size={18}/> {loadingIdx !== -1 ? "성우 음성 로딩..." : isPlaying ? "낭독 정지" : "전체 이어 읽기"}
                                 </button>
@@ -2916,7 +2921,7 @@ ${passageText}`;
                         </div>
                     </div>
 
-                    <div className={`flex-1 overflow-y-auto ${isPictureBook && tab === 'reading' ? 'p-0 bg-slate-950' : 'p-4 bg-slate-200/50'} flex flex-col items-center`}>
+                    <div className={`flex-1 overflow-y-auto ${isPictureBook && tab === 'reading' ? 'p-0 bg-slate-900' : 'p-4 bg-slate-200/50'} flex flex-col items-center`}>
                         {tab === 'reading' && renderReading(false)}
                         {tab === 'quiz' && renderQuiz(false)}
                         {tab === 'split' && (
