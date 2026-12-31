@@ -3206,22 +3206,43 @@ ${passageText}`;
 
             if (mode === 'cover') {
                 const hasCoverImg = !!(book.coverImage && includeCoverImage);
-                const coverScale = (options.coverImgScale || 100) / 100;
+                const showCoverText = options.showCoverText !== undefined ? options.showCoverText : true;
                 const readingLevelText = getPdfReadingLevelLabel(stage.id);
                 const subLevelInfo = (stage.ar && stage.ar !== 'AR 없음') ? `${readingLevelText} | ${stage.ar}` : readingLevelText;
-                const coverImgBlock = hasCoverImg
-                    ? `<div style="width: 100%; text-align: center; margin: 12px 0 20px 0;"><img src="${book.coverImage}" style="max-width: ${Math.round(420 * coverScale)}px; max-height: ${Math.round(340 * coverScale)}px; object-fit: contain; border-radius: 20px; border: 4px solid #1C1C1C; box-shadow: 6px 6px 0 rgba(28,28,28,1); display: inline-block; background: #fff;" /></div>`
-                    : '';
+
+                if (hasCoverImg) {
+                    const safeCoverUrl = String(book.coverImage || '').replace(/'/g, '%27');
+                    const overlayHtml = showCoverText ? `
+                        <div style="position: relative; z-index: 10; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 24mm 18mm 20mm 18mm; box-sizing: border-box; text-align: center;">
+                            <div style="background: rgba(255, 255, 255, 0.9); border: 3px solid #1C1C1C; border-radius: 24px; padding: 20px 32px; box-shadow: 5px 5px 0 rgba(28, 28, 28, 0.85); max-width: 88%;">
+                                <div style="background: #F07A70; color: #fff; padding: 7px 26px; border-radius: 30px; font-size: 19px; font-weight: bold; margin-bottom: 14px; display: inline-block;">
+                                    ${readingLevelText} • ${part.name}
+                                </div>
+                                <h1 style="font-size: 48px; color: #2C3065; margin: 0 0 10px 0; font-family: 'Kalam', cursive; word-break: keep-all; line-height: 1.15;" contenteditable="true" spellcheck="false">${book.title || 'Reading Workbook'}</h1>
+                                <div style="font-family: 'Nunito', sans-serif; font-size: 19px; color: #2C3065; font-weight: 800;">${subLevelInfo}</div>
+                            </div>
+                            <div style="background: rgba(255, 255, 255, 0.92); border: 2.5px solid #1C1C1C; border-radius: 999px; padding: 8px 28px; font-size: 18px; color: #2C3065; font-family: 'Nunito', sans-serif; font-weight: 900; letter-spacing: 1.5px;">
+                                ${acName} English Reading Program
+                            </div>
+                        </div>
+                    ` : '';
+
+                    return `
+                        <div class="pdf-page" style="padding: 0; margin: 0; overflow: hidden;">
+                            <div style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-image: url('${safeCoverUrl}'); background-size: cover; background-position: center; background-repeat: no-repeat; z-index: 1;"></div>
+                            ${overlayHtml}
+                        </div>
+                    `;
+                }
 
                 return `
-                    <div class="pdf-page" style="padding-top: ${hasCoverImg ? '32mm' : '78mm'};">
+                    <div class="pdf-page" style="padding-top: 78mm;">
                         <div style="width: 100%; text-align: center;">
-                            <div style="background: #F07A70; color: #fff; padding: 10px 35px; border-radius: 30px; font-size: 22px; font-weight: bold; margin-bottom: ${hasCoverImg ? '20px' : '34px'}; display: inline-block;">
+                            <div style="background: #F07A70; color: #fff; padding: 10px 35px; border-radius: 30px; font-size: 22px; font-weight: bold; margin-bottom: 34px; display: inline-block;">
                                 ${readingLevelText} • ${part.name}
                             </div>
-                            <h1 style="font-size: ${hasCoverImg ? '52px' : '64px'}; color: #2C3065; margin: 0 0 18px 0; font-family: 'Kalam', cursive; padding: 0 36px; word-break: keep-all; line-height: 1.15;">${book.title || 'Reading Workbook'}</h1>
-                            <div style="font-family: 'Nunito', sans-serif; font-size: 22px; color: #2C3065; font-weight: 800; margin-bottom: ${hasCoverImg ? '24px' : '0'};">${subLevelInfo}</div>
-                            ${coverImgBlock}
+                            <h1 style="font-size: 64px; color: #2C3065; margin: 0 0 18px 0; font-family: 'Kalam', cursive; padding: 0 36px; word-break: keep-all; line-height: 1.15;">${book.title || 'Reading Workbook'}</h1>
+                            <div style="font-family: 'Nunito', sans-serif; font-size: 22px; color: #2C3065; font-weight: 800;">${subLevelInfo}</div>
                         </div>
                         <div style="position: absolute; bottom: 28mm; left: 0; width: 100%; text-align: center; font-size: 20px; color: #2C3065; font-family: 'Nunito', sans-serif; font-weight: 900; letter-spacing: 2px;">
                             ${acName} English Reading Program
@@ -3799,6 +3820,7 @@ ${passageText}`;
             const [includeQuiz, setIncludeQuiz] = useState(true);
             const [includeTeacher, setIncludeTeacher] = useState(false);
             const [includeCoverImage, setIncludeCoverImage] = useState(true);
+            const [showCoverText, setShowCoverText] = useState(true);
             const [includePassageImages, setIncludePassageImages] = useState(true);
             const [includeVisualWords, setIncludeVisualWords] = useState(true);
             const [novelLayoutMode, setNovelLayoutMode] = useState('chapter');
@@ -3982,7 +4004,7 @@ ${passageText}`;
                     }
                 }
 
-                const htmlList = [getPdfHtmlTemplate(bookWithCover, null, null, settings, 'cover', false, { includeCoverImage, coverImgScale })];
+                const htmlList = [getPdfHtmlTemplate(bookWithCover, null, null, settings, 'cover', false, { includeCoverImage, showCoverText, coverImgScale })];
                 if (coverBackMode === 'toc') {
                     htmlList.push(getPdfHtmlTemplate(bookWithCover, null, null, settings, 'blank-inside-cover'));
                     htmlList.push(getPdfHtmlTemplate(bookWithCover, null, null, settings, 'toc', false, { tocEntries }));
@@ -4016,7 +4038,7 @@ ${passageText}`;
                     contentPageCount: globalPageCount, spreadAlignBlankCount, innerBlankPaddingCount,
                     totalPages: htmlList.length, bookletSheets: Math.ceil(htmlList.length / 4)
                 };
-            }, [book, coverImage, coverImgScale, passages, settings, start, end, includeVocab, includeQuiz, includeTeacher, includeCoverImage, includePassageImages, includeVisualWords, novelLayoutMode, alignSpread, bookletMode, coverBackMode, impositionMode, imgScale, imgBottom, isNovel]);
+            }, [book, coverImage, coverImgScale, passages, settings, start, end, includeVocab, includeQuiz, includeTeacher, includeCoverImage, showCoverText, includePassageImages, includeVisualWords, novelLayoutMode, alignSpread, bookletMode, coverBackMode, impositionMode, imgScale, imgBottom, isNovel]);
 
             useEffect(() => {
                 if (isPreviewing && pdfStats.hasData) setPdfHtml(pdfStats.htmlContent);
@@ -4070,7 +4092,10 @@ ${passageText}`;
                                 <div className="flex flex-wrap items-center gap-2 bg-slate-100 border-2 border-slate-200 px-3 py-1.5 rounded-xl text-xs font-bold">
                                     <label className="flex items-center gap-1 cursor-pointer"><input type="checkbox" checked={includeVocab} onChange={e => setIncludeVocab(e.target.checked)} className="accent-hc-blue"/> 단어장</label>
                                     <label className="flex items-center gap-1 cursor-pointer"><input type="checkbox" checked={includeQuiz} onChange={e => setIncludeQuiz(e.target.checked)} className="accent-hc-blue"/> 문제</label>
-                                    <label className="flex items-center gap-1 cursor-pointer"><input type="checkbox" checked={includeCoverImage} onChange={e => setIncludeCoverImage(e.target.checked)} className="accent-hc-blue"/> 표지삽화</label>
+                                    <label className="flex items-center gap-1 cursor-pointer"><input type="checkbox" checked={includeCoverImage} onChange={e => setIncludeCoverImage(e.target.checked)} className="accent-hc-blue"/> 표지전면</label>
+                                    {includeCoverImage && coverImage && (
+                                        <label className="flex items-center gap-1 cursor-pointer"><input type="checkbox" checked={showCoverText} onChange={e => setShowCoverText(e.target.checked)} className="accent-indigo-600"/> 표지글자</label>
+                                    )}
                                     <label className="flex items-center gap-1 cursor-pointer"><input type="checkbox" checked={includePassageImages} onChange={e => setIncludePassageImages(e.target.checked)} className="accent-hc-green"/> 지문삽화</label>
                                     {[1, 2, 3].includes(Number(book.stage)) && (
                                         <label className="flex items-center gap-1 cursor-pointer"><input type="checkbox" checked={includeVisualWords} onChange={e => setIncludeVisualWords(e.target.checked)} className="accent-amber-500"/> 단어그림</label>
@@ -4085,11 +4110,7 @@ ${passageText}`;
                                         </>
                                     )}
                                 </div>
-                                {includeCoverImage && coverImage && (
-                                    <div className="flex items-center gap-1.5 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-xl text-[11px] font-bold text-blue-800">
-                                        표지 {coverImgScale}% <input type="range" min="50" max="150" value={coverImgScale} onChange={e => setCoverImgScale(Number(e.target.value))} className="w-16 accent-hc-blue" />
-                                    </div>
-                                )}
+
                                 {isNovel && includePassageImages && passages.some(p => !!getPassageImage(p)) && (
                                     <div className="flex items-center gap-2 bg-orange-50 border border-orange-200 px-2.5 py-1 rounded-xl text-[11px] font-bold text-orange-800">
                                         사진 {imgScale}% <input type="range" min="40" max="140" value={imgScale} onChange={e => setImgScale(Number(e.target.value))} className="w-16 accent-hc-orange" />
@@ -4173,11 +4194,16 @@ ${passageText}`;
                                     <input type="checkbox" checked={includeQuiz} onChange={e => setIncludeQuiz(e.target.checked)} className="w-4 h-4 accent-hc-blue" /> 문제(Quiz) 포함
                                 </label>
                                 <label className={`flex items-center gap-2 p-2.5 rounded-xl border-2 cursor-pointer ${includeCoverImage ? 'bg-indigo-50 border-indigo-500 text-indigo-950' : 'bg-gray-50 border-gray-200 text-gray-500'}`}>
-                                    <input type="checkbox" checked={includeCoverImage} onChange={e => setIncludeCoverImage(e.target.checked)} className="w-4 h-4 accent-indigo-600" /> 표지 대표 삽화
+                                    <input type="checkbox" checked={includeCoverImage} onChange={e => setIncludeCoverImage(e.target.checked)} className="w-4 h-4 accent-indigo-600" /> 표지 전면 이미지
                                 </label>
                                 <label className={`flex items-center gap-2 p-2.5 rounded-xl border-2 cursor-pointer ${includePassageImages ? 'bg-emerald-50 border-hc-green text-emerald-950' : 'bg-gray-50 border-gray-200 text-gray-500'}`}>
                                     <input type="checkbox" checked={includePassageImages} onChange={e => setIncludePassageImages(e.target.checked)} className="w-4 h-4 accent-hc-green" /> 본문 지문 삽화
                                 </label>
+                                {includeCoverImage && (
+                                    <label className={`col-span-2 flex items-center gap-2 p-2.5 rounded-xl border-2 cursor-pointer ${showCoverText ? 'bg-indigo-50/70 border-indigo-300 text-indigo-950' : 'bg-gray-50 border-gray-200 text-gray-500'}`}>
+                                        <input type="checkbox" checked={showCoverText} onChange={e => setShowCoverText(e.target.checked)} className="w-4 h-4 accent-indigo-600" /> 표지 글자 표시 (끄면 표지 이미지만 깔끔하게 전면 출력)
+                                    </label>
+                                )}
                                 {[1, 2, 3].includes(Number(book.stage)) && (
                                     <label className={`col-span-2 flex items-center gap-2 p-2.5 rounded-xl border-2 cursor-pointer ${includeVisualWords ? 'bg-amber-50 border-amber-400 text-amber-950' : 'bg-gray-50 border-gray-200 text-gray-500'}`}>
                                         <input type="checkbox" checked={includeVisualWords} onChange={e => setIncludeVisualWords(e.target.checked)} className="w-4 h-4 accent-amber-500" /> 본문 단어 그림(이모티콘 일러스트) 포함
